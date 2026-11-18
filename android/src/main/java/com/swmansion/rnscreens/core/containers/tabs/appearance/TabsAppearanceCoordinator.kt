@@ -16,6 +16,19 @@ internal class TabsAppearanceCoordinator(
 
     private var appliedIconBoxDp: Float? = null
 
+    private var styleExpandedIndicatorWidthPx: Int? = null
+
+    init {
+        // See TabsAppearanceApplicator.restoreExpandedPaddingHeights.
+        bottomNavigationView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            appearanceApplicator.restoreExpandedPaddingHeights { menuItemId ->
+                // A menu item without an applied geometry holds the style's sizes, see applyActiveIndicatorSize.
+                bottomNavigationView.findMenuItemState(menuItemId)?.appliedActiveIndicator?.expandedWidthPx
+                    ?: styleExpandedIndicatorWidthPx
+            }
+        }
+    }
+
     // Icon box is bar-wide: the largest effective size across tabs.
     internal fun resolveIconBoxDp(
         defaults: TabsAppearanceDefaults,
@@ -52,6 +65,7 @@ internal class TabsAppearanceCoordinator(
         layout: TabsItemLayout,
         isTabBarHidden: Boolean,
     ): Float {
+        styleExpandedIndicatorWidthPx = defaults.activeIndicatorExpandedWidthPx
         if (appearanceApplicator.applyItemLayout(layout)) {
             // Material keeps each item's pill width across a gravity change, and the width differs per gravity.
             bottomNavigationView.invalidateAllMenuItems(TabsItemInvalidationFlags.ACTIVE_INDICATOR_SIZE)

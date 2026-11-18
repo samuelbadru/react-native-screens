@@ -46,8 +46,7 @@ internal class TabsAppearanceDefaults(
     val activeIndicatorExpandedWidthPx: Int,
     val activeIndicatorExpandedHeightPx: Int,
     val activeIndicatorExpandedMarginHorizontalPx: Int,
-    // Start plus end padding between the start icon gravity's pill and its content.
-    val activeIndicatorExpandedHorizontalPaddingPx: Int,
+    val activeIndicatorExpandedPadding: TabsExpandedPaddingPx,
     // The text appearances the bar style names for the labels of the top and start icon gravities.
     // Their `color` is unused by the bar: the applicator sets the label colors from the four item
     // states above as one state list.
@@ -129,7 +128,7 @@ internal class TabsAppearanceDefaults(
                     context.readStyleAttr(indicatorStyle, R.attr.expandedMarginHorizontal) {
                         it.getDimensionPixelOffset(0, indicatorMarginHorizontalPx)
                     },
-                activeIndicatorExpandedHorizontalPaddingPx = context.readExpandedHorizontalPaddingPx(indicatorStyle),
+                activeIndicatorExpandedPadding = context.readExpandedPadding(indicatorStyle),
                 inactiveLabel = TextAppearanceDefaults.resolveFromStyle(context, inactiveLabelRes, normal.titleFontColor),
                 activeLabel = TextAppearanceDefaults.resolveFromStyle(context, activeLabelRes, selected.titleFontColor),
                 horizontalInactiveLabel =
@@ -152,16 +151,24 @@ internal class TabsAppearanceDefaults(
             )
         }
 
-        // Read the way NavigationBarView's constructor reads the expanded pill's start and end padding.
+        // Read the way NavigationBarView's constructor reads the expanded pill's padding.
         @SuppressLint("PrivateResource")
-        private fun Context.readExpandedHorizontalPaddingPx(
+        private fun Context.readExpandedPadding(
             @StyleRes indicatorStyle: Int,
-        ): Int {
-            val defaultPx = resources.getDimensionPixelSize(R.dimen.m3_navigation_item_leading_trailing_space)
-            val startPx =
-                readStyleAttr(indicatorStyle, R.attr.expandedActiveIndicatorPaddingStart) { it.getDimensionPixelOffset(0, defaultPx) }
-            val endPx = readStyleAttr(indicatorStyle, R.attr.expandedActiveIndicatorPaddingEnd) { it.getDimensionPixelOffset(0, defaultPx) }
-            return startPx + endPx
+        ): TabsExpandedPaddingPx {
+            val defaultStartEndPx = resources.getDimensionPixelSize(R.dimen.m3_navigation_item_leading_trailing_space)
+            return TabsExpandedPaddingPx(
+                startPx =
+                    readStyleAttr(indicatorStyle, R.attr.expandedActiveIndicatorPaddingStart) {
+                        it.getDimensionPixelOffset(0, defaultStartEndPx)
+                    },
+                topPx = readStyleAttr(indicatorStyle, R.attr.expandedActiveIndicatorPaddingTop) { it.getDimensionPixelOffset(0, 0) },
+                endPx =
+                    readStyleAttr(indicatorStyle, R.attr.expandedActiveIndicatorPaddingEnd) {
+                        it.getDimensionPixelOffset(0, defaultStartEndPx)
+                    },
+                bottomPx = readStyleAttr(indicatorStyle, R.attr.expandedActiveIndicatorPaddingBottom) { it.getDimensionPixelOffset(0, 0) },
+            )
         }
 
         // The attribute is a dimension with two enum values; NavigationBarView reads it as a string first.

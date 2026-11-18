@@ -25,6 +25,8 @@ open class TabsBottomNavigationView(
 
     internal fun menuItemState(menuItemId: Int): TabsMenuItemState = menuItemStates.getOrPut(menuItemId) { TabsMenuItemState() }
 
+    internal fun findMenuItemState(menuItemId: Int): TabsMenuItemState? = menuItemStates[menuItemId]
+
     internal fun invalidateMenuItem(
         menuItemId: Int,
         flags: TabsItemInvalidationFlags,

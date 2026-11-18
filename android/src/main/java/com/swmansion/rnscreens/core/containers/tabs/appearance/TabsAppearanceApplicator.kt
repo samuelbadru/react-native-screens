@@ -146,6 +146,26 @@ internal class TabsAppearanceApplicator(
         item.appearance?.tabBarItemActiveIndicatorHeight?.takeIf { it > 0f }
             ?: (effectiveIconSizeDp(item, defaults) + autoIndicatorVerticalPaddingDp(defaults))
 
+    // 0 is a valid side: the pill touches the content.
+    private fun resolveExpandedPadding(
+        item: TabsContainerItem,
+        defaults: TabsAppearanceDefaults,
+    ): TabsExpandedPaddingPx {
+        val appearance = item.appearance
+        val style = defaults.activeIndicatorExpandedPadding
+
+        fun side(
+            dp: Float?,
+            stylePx: Int,
+        ): Int = dp?.takeIf { it >= 0f }?.let(::dpToPxRounded) ?: stylePx
+        return TabsExpandedPaddingPx(
+            startPx = side(appearance?.tabBarItemActiveIndicatorExpandedPaddingStart, style.startPx),
+            topPx = side(appearance?.tabBarItemActiveIndicatorExpandedPaddingTop, style.topPx),
+            endPx = side(appearance?.tabBarItemActiveIndicatorExpandedPaddingEnd, style.endPx),
+            bottomPx = side(appearance?.tabBarItemActiveIndicatorExpandedPaddingBottom, style.bottomPx),
+        )
+    }
+
     private fun resolveActiveIndicatorGeometry(
         item: TabsContainerItem,
         defaults: TabsAppearanceDefaults,
@@ -153,17 +173,19 @@ internal class TabsAppearanceApplicator(
         iconBoxDp: Float,
     ): TabsActiveIndicatorGeometry {
         val appearance = item.appearance
+        val expandedPadding = resolveExpandedPadding(item, defaults)
         return TabsActiveIndicatorGeometry(
             widthPx =
                 when (layout.iconGravity) {
                     TabsItemIconGravity.TOP -> dpToPxRounded(effectiveIndicatorWidthDp(item, defaults))
                     // Material takes this width as the minimum of the pill that hugs icon and label, and requests
                     // layout on every pass while the minimum keeps the pill wider than its content. So it is an
-                    // icon-only item's content, capped at the style's width.
+                    // icon-only item's content, capped at the style's width. The padding is the one
+                    // applyExpandedPadding writes in the same pass.
                     TabsItemIconGravity.START ->
                         minOf(
                             defaults.activeIndicatorWidthPx,
-                            dpToPxRounded(iconBoxDp) + defaults.activeIndicatorExpandedHorizontalPaddingPx,
+                            dpToPxRounded(iconBoxDp) + expandedPadding.startPx + expandedPadding.endPx,
                         )
                 },
             heightPx = dpToPxRounded(effectiveIndicatorHeightDp(item, defaults)),
@@ -181,6 +203,7 @@ internal class TabsAppearanceApplicator(
             expandedMarginHorizontalPx =
                 appearance?.tabBarItemActiveIndicatorExpandedMarginHorizontal?.takeIf { it >= 0f }?.let(::dpToPxRounded)
                     ?: defaults.activeIndicatorExpandedMarginHorizontalPx,
+            expandedPadding = expandedPadding,
         )
     }
 
@@ -196,18 +219,21 @@ internal class TabsAppearanceApplicator(
         layout: TabsItemLayout,
         iconBoxDp: Float,
     ): Boolean {
+        // NavigationBarItemView is restricted Material API. Without it, Material only offers one active
+        // indicator size for the whole tab bar (BottomNavigationView.itemActiveIndicator*).
+        val itemView = itemViews.firstOrNull { it.id == menuItem.itemId } ?: return false
         val geometry = resolveActiveIndicatorGeometry(item, defaults, layout, iconBoxDp)
-        // A fresh item view holds the style's sizes: NavigationBarView reads them from
-        // itemActiveIndicatorStyle and the menu view pushes them to every new item view. This holds
-        // while nothing calls NavigationBarView's bar-wide active indicator size setters.
+        // Before the early return: a gravity change rewrites the margins and can leave the geometry equal.
+        applyExpandedPadding(itemView, layout, geometry.expandedPadding)
+        // A fresh item view holds the style's sizes and padding: NavigationBarView reads them from
+        // itemActiveIndicatorStyle and NavigationBarMenuView.createMenuItem pushes them to every new
+        // item view, copying the padding into its margins in the start icon gravity. This holds while
+        // nothing calls NavigationBarView's bar-wide active indicator size and padding setters.
         val applied = state.appliedActiveIndicator ?: TabsActiveIndicatorGeometry.fromStyle(defaults)
         if (geometry == applied) {
             return true
         }
-        val itemView = itemViews.firstOrNull { it.id == menuItem.itemId } ?: return false
-        // NavigationBarItemView is restricted Material API. Without it, Material only offers one active
-        // indicator size for the whole tab bar (BottomNavigationView.itemActiveIndicator*). Each setter
-        // re-lays the item out and the margin setter also re-pads it, so only the changed ones run.
+        // Each setter re-lays the item out and the margin setter also re-pads it, so only the changed ones run.
         if (geometry.widthPx != applied.widthPx) {
             itemView.setActiveIndicatorWidth(geometry.widthPx)
         }
@@ -231,10 +257,72 @@ internal class TabsAppearanceApplicator(
         if (geometry.expandedMarginHorizontalPx != applied.expandedMarginHorizontalPx) {
             itemView.setActiveIndicatorExpandedMarginHorizontal(geometry.expandedMarginHorizontalPx)
         }
+        if (geometry.expandedPadding != applied.expandedPadding) {
+            // In the top icon gravity the padding is unused; Material copies the stored Rect into the
+            // margins when the item switches to the start one.
+            itemView.setActiveIndicatorExpandedPadding(geometry.expandedPadding.toRect())
+            val isVerticalPaddingChanged =
+                geometry.expandedPadding.topPx != applied.expandedPadding.topPx ||
+                    geometry.expandedPadding.bottomPx != applied.expandedPadding.bottomPx
+            if (layout.iconGravity == TabsItemIconGravity.START && isVerticalPaddingChanged) {
+                // Material copies the Rect's top and bottom into the margins only on a gravity switch or in
+                // setChecked. Its layout listener only grows the pill; updateActiveIndicatorLayoutParams
+                // recomputes the height, so a smaller padding shrinks it.
+                itemView.setChecked(itemView.itemData?.isChecked == true)
+                itemView.updateActiveIndicatorLayoutParams(itemView.width)
+            }
+        }
 
         state.appliedActiveIndicator = geometry
 
         return true
+    }
+
+    // Material implements the expanded padding as margins of the inner content container, and sets the start
+    // and end ones only on a gravity change (NavigationBarItemView.updateItemIconGravity, Material 1.14.0).
+    @SuppressLint("RestrictedApi", "PrivateResource") // NavigationBarItemView; the container has no public id.
+    private fun applyExpandedPadding(
+        itemView: NavigationBarItemView,
+        layout: TabsItemLayout,
+        padding: TabsExpandedPaddingPx,
+    ) {
+        val innerContentContainer = itemView.findViewById<View>(R.id.navigation_bar_item_inner_content_container) ?: return
+        when (layout.iconGravity) {
+            // Material clears only the left and right margins; our start and end would come back at the next
+            // direction resolution.
+            TabsItemIconGravity.TOP -> innerContentContainer.setRelativeMargins(0, 0)
+            TabsItemIconGravity.START -> innerContentContainer.setRelativeMargins(padding.startPx, padding.endPx)
+        }
+    }
+
+    // Material's layout listener grows a wrap-content pill by the inner content container's top and bottom margins,
+    // but updateActiveIndicatorLayoutParams, which onSizeChanged posts and every pill setter runs, drops them, and the
+    // listener runs again only when the container is laid out again (Material 1.14.0). This re-applies its rule; the
+    // request is recovered, see TabsBottomNavigationView.reraiseLayoutRequestsLostDuringLayout.
+    @SuppressLint("RestrictedApi", "PrivateResource") // NavigationBarItemView; the views have no public ids.
+    internal fun restoreExpandedPaddingHeights(expandedWidthPx: (menuItemId: Int) -> Int?) {
+        if (bottomNavigationView.itemIconGravity != NavigationBarView.ITEM_ICON_GRAVITY_START) {
+            return
+        }
+        for (itemView in itemViews) {
+            // Material's listener acts only on a wrap-content pill.
+            if (expandedWidthPx(itemView.id) != NavigationBarView.ACTIVE_INDICATOR_WIDTH_WRAP_CONTENT) {
+                continue
+            }
+            val innerContentContainer = itemView.findViewById<View>(R.id.navigation_bar_item_inner_content_container) ?: continue
+            val margins = innerContentContainer.layoutParams as? ViewGroup.MarginLayoutParams ?: continue
+            // Only the margins' height is lost: updateActiveIndicatorLayoutParams covers the container itself.
+            if (margins.topMargin + margins.bottomMargin == 0) {
+                continue
+            }
+            val pill = itemView.findViewById<View>(R.id.navigation_bar_item_active_indicator_view) ?: continue
+            val heightPx = innerContentContainer.height + margins.topMargin + margins.bottomMargin
+            // Material compares the measured height, but a GONE pill is never measured, so the request would repeat
+            // on every bar layout.
+            if (pill.layoutParams.height < heightPx) {
+                pill.layoutParams = pill.layoutParams.apply { height = heightPx }
+            }
+        }
     }
 
     // Inset the icon so it renders at effectiveDp, centered within iconBoxDp.
@@ -445,15 +533,17 @@ internal data class TabsActiveIndicatorGeometry(
     val expandedWidthPx: Int,
     val expandedHeightPx: Int,
     val expandedMarginHorizontalPx: Int,
+    val expandedPadding: TabsExpandedPaddingPx,
 ) {
     companion object {
-        fun fromStyle(defaults: TabsAppearanceDefaults) =
+        fun fromStyle(defaults: TabsAppearanceDefaults): TabsActiveIndicatorGeometry =
             TabsActiveIndicatorGeometry(
                 widthPx = defaults.activeIndicatorWidthPx,
                 heightPx = defaults.activeIndicatorHeightPx,
                 expandedWidthPx = defaults.activeIndicatorExpandedWidthPx,
                 expandedHeightPx = defaults.activeIndicatorExpandedHeightPx,
                 expandedMarginHorizontalPx = defaults.activeIndicatorExpandedMarginHorizontalPx,
+                expandedPadding = defaults.activeIndicatorExpandedPadding,
             )
     }
 }
