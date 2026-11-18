@@ -17,7 +17,10 @@ internal class TabsAppearanceCoordinator(
     private var appliedIconBoxDp: Float? = null
 
     // Icon box is bar-wide: the largest effective size across tabs.
-    internal fun resolveIconBoxDp(defaults: TabsAppearanceDefaults): Float {
+    internal fun resolveIconBoxDp(
+        defaults: TabsAppearanceDefaults,
+        layout: TabsItemLayout,
+    ): Float {
         if (tabsScreenFragments.isEmpty()) {
             return appearanceApplicator.defaultIconSizeDp(defaults)
         }
@@ -30,24 +33,31 @@ internal class TabsAppearanceCoordinator(
             tallestIndicatorDp = maxOf(tallestIndicatorDp, indicatorHeightDp)
             shortestIndicatorDp = minOf(shortestIndicatorDp, indicatorHeightDp)
         }
-        val unevenIndicatorsOutgrowIcons = tallestIndicatorDp > largestIconDp && tallestIndicatorDp != shortestIndicatorDp
+        // Material reads the pill heights only in the top icon gravity.
+        val unevenIndicatorsOutgrowIcons =
+            layout.iconGravity == TabsItemIconGravity.TOP &&
+                tallestIndicatorDp > largestIconDp &&
+                tallestIndicatorDp != shortestIndicatorDp
         return if (unevenIndicatorsOutgrowIcons) tallestIndicatorDp else largestIconDp
     }
 
     /**
      * Applies the bar-wide appearance (icon box, shared colours and visibility) and returns the icon
-     * box the menu items are sized in. Menu items whose icons depend on a changed icon box are
-     * invalidated.
+     * box the menu items are sized in. Menu items whose icons and active indicators depend on a
+     * changed icon box are invalidated.
      */
     internal fun updateBarAppearance(
         appearance: TabsAppearance?,
         defaults: TabsAppearanceDefaults,
+        layout: TabsItemLayout,
         isTabBarHidden: Boolean,
     ): Float {
-        val iconBoxDp = resolveIconBoxDp(defaults)
+        val iconBoxDp = resolveIconBoxDp(defaults, layout)
         if (iconBoxDp != appliedIconBoxDp) {
             appliedIconBoxDp = iconBoxDp
-            bottomNavigationView.invalidateAllMenuItems(TabsItemInvalidationFlags.ICON)
+            bottomNavigationView.invalidateAllMenuItems(
+                TabsItemInvalidationFlags.ICON or TabsItemInvalidationFlags.ACTIVE_INDICATOR_SIZE,
+            )
         }
         appearanceApplicator.applyIconBox(iconBoxDp)
         appearanceApplicator.updateSharedAppearance(appearance, defaults, isTabBarHidden)
@@ -70,6 +80,7 @@ internal class TabsAppearanceCoordinator(
         item: TabsContainerItem,
         appearance: TabsAppearance?,
         defaults: TabsAppearanceDefaults,
+        layout: TabsItemLayout,
         iconBoxDp: Float,
         flags: TabsItemInvalidationFlags,
     ) {
@@ -83,7 +94,7 @@ internal class TabsAppearanceCoordinator(
 
         if (flags.containsAny(TabsItemInvalidationFlags.ICON_SIZE or TabsItemInvalidationFlags.ACTIVE_INDICATOR_SIZE)) {
             val state = bottomNavigationView.menuItemState(menuItem.itemId)
-            if (!appearanceApplicator.applyActiveIndicatorSize(menuItem, item, state, defaults)) {
+            if (!appearanceApplicator.applyActiveIndicatorSize(menuItem, item, state, defaults, layout, iconBoxDp)) {
                 // The menu item's view doesn't exist yet; keep it pending for the menu item's next update.
                 bottomNavigationView.invalidateMenuItem(menuItem.itemId, TabsItemInvalidationFlags.ACTIVE_INDICATOR_SIZE)
             }

@@ -8,7 +8,6 @@ import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
 import android.util.TypedValue
 import android.view.MenuItem
-import android.view.ViewGroup
 import android.widget.TextView
 import androidx.core.view.children
 import androidx.core.view.isVisible
@@ -23,6 +22,7 @@ import com.swmansion.rnscreens.core.containers.tabs.item.TabsContainerItem
 import com.swmansion.rnscreens.core.utils.dpToPx
 import com.swmansion.rnscreens.core.utils.pxToDp
 import com.swmansion.rnscreens.core.utils.spToPx
+import kotlin.math.roundToInt
 
 internal class TabsAppearanceApplicator(
     private val bottomNavigationView: BottomNavigationView,
@@ -35,9 +35,13 @@ internal class TabsAppearanceApplicator(
         defaults: TabsAppearanceDefaults,
     ): Float = item.appearance?.tabBarItemIconSize?.takeIf { it > 0f } ?: defaultIconSizeDp(defaults)
 
+    // Rounds like Material's getDimensionPixelSize, so the default icon box matches the one Material
+    // sizes from the style.
+    private fun dpToPxRounded(dp: Float): Int = bottomNavigationView.dpToPx(dp).roundToInt()
+
     // Material allows only one icon size for all items; iconBoxDp is the largest effective per-tab size.
     internal fun applyIconBox(iconBoxDp: Float) {
-        val iconBoxPx = bottomNavigationView.dpToPx(iconBoxDp).toInt()
+        val iconBoxPx = dpToPxRounded(iconBoxDp)
         if (bottomNavigationView.itemIconSize != iconBoxPx) {
             bottomNavigationView.itemIconSize = iconBoxPx
         }
@@ -73,9 +77,22 @@ internal class TabsAppearanceApplicator(
         item: TabsContainerItem,
         state: TabsMenuItemState,
         defaults: TabsAppearanceDefaults,
+        layout: TabsItemLayout,
+        iconBoxDp: Float,
     ): Boolean {
-        val widthPx = bottomNavigationView.dpToPx(effectiveIndicatorWidthDp(item, defaults)).toInt()
-        val heightPx = bottomNavigationView.dpToPx(effectiveIndicatorHeightDp(item, defaults)).toInt()
+        val widthPx =
+            when (layout.iconGravity) {
+                TabsItemIconGravity.TOP -> dpToPxRounded(effectiveIndicatorWidthDp(item, defaults))
+                // Material takes this width as the minimum of the pill that hugs icon and label, and requests
+                // layout on every pass while the minimum keeps the pill wider than its content. So it is an
+                // icon-only item's content, capped at the style's width.
+                TabsItemIconGravity.START ->
+                    minOf(
+                        defaults.activeIndicatorWidthPx,
+                        dpToPxRounded(iconBoxDp) + defaults.activeIndicatorExpandedHorizontalPaddingPx,
+                    )
+            }
+        val heightPx = dpToPxRounded(effectiveIndicatorHeightDp(item, defaults))
         // A fresh item view holds the style's size: NavigationBarView reads it from
         // itemActiveIndicatorStyle and the menu view pushes it to every new item view.
         val isAlreadyApplied =
@@ -175,45 +192,56 @@ internal class TabsAppearanceApplicator(
                 ?: defaults.activeIndicatorColor
     }
 
-    @SuppressLint("PrivateResource") // The label views have no public ids.
+    @SuppressLint("RestrictedApi", "PrivateResource") // NavigationBarItemView; the label views have no public ids.
     internal fun updateFontStyles(
         tabBarAppearance: TabsAppearance?,
         defaults: TabsAppearanceDefaults,
     ) {
-        val inactiveTypeface = resolveTitleTypeface(tabBarAppearance, defaults.inactiveLabel)
-        val activeTypeface = resolveTitleTypeface(tabBarAppearance, defaults.activeLabel)
-        val inactiveSizePx = resolveTitleSizePx(tabBarAppearance?.tabBarItemTitleSmallLabelFontSize, defaults.inactiveLabel)
-        val activeSizePx = resolveTitleSizePx(tabBarAppearance?.tabBarItemTitleLargeLabelFontSize, defaults.activeLabel)
+        val smallSizeSp = tabBarAppearance?.tabBarItemTitleSmallLabelFontSize
+        val largeSizeSp = tabBarAppearance?.tabBarItemTitleLargeLabelFontSize
+        val inactive = resolveTitleStyle(tabBarAppearance, smallSizeSp, defaults.inactiveLabel)
+        val active = resolveTitleStyle(tabBarAppearance, largeSizeSp, defaults.activeLabel)
+        val horizontalInactive = resolveTitleStyle(tabBarAppearance, smallSizeSp, defaults.horizontalInactiveLabel)
+        val horizontalActive = resolveTitleStyle(tabBarAppearance, largeSizeSp, defaults.horizontalActiveLabel)
 
-        val bottomNavigationMenuView = bottomNavigationView.getChildAt(0) as ViewGroup
-        // Both sizes are px; TextView.setTextSize defaults to sp, so the unit is passed explicitly.
-        for (itemView in bottomNavigationMenuView.children) {
-            itemView.findViewById<TextView>(R.id.navigation_bar_item_small_label_view).apply {
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, inactiveSizePx)
-                typeface = inactiveTypeface
-            }
-            itemView.findViewById<TextView>(R.id.navigation_bar_item_large_label_view).apply {
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, activeSizePx)
-                typeface = activeTypeface
-            }
+        for (child in bottomNavigationView.menuViewGroup.children) {
+            val itemView = child as? NavigationBarItemView ?: continue
+            inactive.applyTo(itemView.findViewById(R.id.navigation_bar_item_small_label_view))
+            active.applyTo(itemView.findViewById(R.id.navigation_bar_item_large_label_view))
+            // The labels of the start icon gravity have no ids. They exist from construction and are
+            // attached on the first switch to that gravity, inactive first, active second
+            // (NavigationBarItemView.initializeDefaultExpandedLabelGroupViews).
+            horizontalInactive.applyTo(itemView.expandedLabelGroup.getChildAt(0) as TextView)
+            horizontalActive.applyTo(itemView.expandedLabelGroup.getChildAt(1) as TextView)
         }
     }
 
-    private fun resolveTitleTypeface(
+    private fun resolveTitleStyle(
         tabBarAppearance: TabsAppearance?,
-        label: TextAppearanceDefaults,
-    ): Typeface =
-        titleFontResolver.resolveTypeface(
-            label.typeface,
-            tabBarAppearance?.tabBarItemTitleFontFamily,
-            tabBarAppearance?.tabBarItemTitleFontWeight,
-            tabBarAppearance?.tabBarItemTitleFontItalic,
-        )
-
-    private fun resolveTitleSizePx(
         sizeSp: Float?,
         label: TextAppearanceDefaults,
-    ): Float = sizeSp?.takeIf { it > 0 }?.let(bottomNavigationView::spToPx) ?: label.textSizePx
+    ): TitleStyle =
+        TitleStyle(
+            sizePx = sizeSp?.takeIf { it > 0 }?.let(bottomNavigationView::spToPx) ?: label.textSizePx,
+            typeface =
+                titleFontResolver.resolveTypeface(
+                    label.typeface,
+                    tabBarAppearance?.tabBarItemTitleFontFamily,
+                    tabBarAppearance?.tabBarItemTitleFontWeight,
+                    tabBarAppearance?.tabBarItemTitleFontItalic,
+                ),
+        )
+
+    private class TitleStyle(
+        val sizePx: Float,
+        val typeface: Typeface,
+    ) {
+        fun applyTo(label: TextView) {
+            // The size is px; TextView.setTextSize defaults to sp.
+            label.setTextSize(TypedValue.COMPLEX_UNIT_PX, sizePx)
+            label.typeface = typeface
+        }
+    }
 
     internal fun applyTitle(
         menuItem: MenuItem,

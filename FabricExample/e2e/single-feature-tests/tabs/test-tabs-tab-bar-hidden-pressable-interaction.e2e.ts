@@ -38,7 +38,7 @@ describeIfAndroid('Tab Bar Hidden Pressable Interaction', () => {
     // The Pressable is 120dp tall and anchored to the bottom of the screen, so
     // it covers both the strip the tab bar freed and the system navigation bar
     // below it. 40dp below its top edge is inside the strip - the bar is at
-    // least 80dp tall plus the bottom system inset - and clear of the system
+    // least 64dp tall plus the bottom system inset - and clear of the system
     // navigation bar, on which taps never reach the app.
     await element(by.id('tab-bar-hidden-bottom-pressable')).tap({
       x: 100,

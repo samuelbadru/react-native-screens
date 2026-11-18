@@ -55,6 +55,8 @@ Android specific notes:
   about 74dp, so an auto-scaled pill grows in height, but not in width.
 - Each tab has its own active indicator. The icon box of the whole bar fits the
   tallest one, so the tab bar height does not change when switching tabs.
+- A pill shorter than the bar's icon box is sometimes drawn as tall as the box
+  (native Material), so the steps check the height of the tallest pill only.
 
 ## Steps - iOS
 
@@ -154,8 +156,8 @@ Android specific notes:
    - [ ] The selected icon is the walker in its own colors (skin, dark clothes,
          gray box).
    - [ ] The icon renders at 30dp: smaller than the SWM logo, larger than the star.
-   - [ ] Its active indicator pill wraps the 30dp icon: shorter than the **Sized**
-         pill.
+   - [ ] Its active indicator pill wraps the 30dp icon: narrower than the
+         **Sized** pill.
 
 2. Tap the **Sized** tab.
 
@@ -181,8 +183,8 @@ Android specific notes:
 1. Tap the **Indicator** tab.
 
    - [ ] The selected icon is the filled star.
-   - [ ] Its active indicator pill has the explicit 56x36dp size: narrower than the
-         **Sized** pill, taller than the default 32dp pill.
+   - [ ] Its active indicator pill is 72dp wide: wider than the default 56dp
+         pill (see Note).
    - [ ] The tab bar height is the same as on the other tabs.
 
 2. Tap the **Sized** tab.
@@ -225,13 +227,13 @@ Android specific notes:
    - [ ] All other icons keep their own sizes (SWM logo 44dp, walker 30dp, star
          24dp) and stay centered.
    - [ ] The **Controls** pill grows to 64dp tall to wrap its 56dp icon. The other
-         tabs keep their own pills.
+         tabs keep their own pill widths.
    - [ ] The tab bar gets taller once, and keeps that height when switching tabs.
 
 3. Select `default` in the **tabBarItemIconSize** picker.
 
    - [ ] The **Controls** icon returns to 24dp.
-   - [ ] The **Controls** pill returns to 64x32dp and the tab bar returns to its
+   - [ ] The **Controls** pill returns to 56dp wide and the tab bar returns to its
          previous height.
 
 ---
@@ -243,12 +245,12 @@ Android specific notes:
 
    - [ ] The **Controls** pill grows to 64dp tall. Its width is capped by the tab
          item width (see Note).
-   - [ ] The other tabs keep their own pills. The tab bar gets taller once, and
-         keeps that height when switching tabs.
+   - [ ] The other tabs keep their own pill widths. The tab bar gets taller
+         once, and keeps that height when switching tabs.
 
 2. Select `auto` in both indicator pickers.
 
-   - [ ] The **Controls** pill wraps its icon again and the tab bar returns to its
+   - [ ] The **Controls** pill returns to 56dp wide and the tab bar returns to its
          previous height.
 
 ---
