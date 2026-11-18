@@ -33,7 +33,7 @@ internal class TabsAppearanceCoordinator(
             tallestIndicatorDp = maxOf(tallestIndicatorDp, indicatorHeightDp)
             shortestIndicatorDp = minOf(shortestIndicatorDp, indicatorHeightDp)
         }
-        // Material reads the pill heights only in the top icon gravity.
+        // Only the top icon gravity takes the pill heights, see TabsActiveIndicatorGeometry.
         val unevenIndicatorsOutgrowIcons =
             layout.iconGravity == TabsItemIconGravity.TOP &&
                 tallestIndicatorDp > largestIconDp &&

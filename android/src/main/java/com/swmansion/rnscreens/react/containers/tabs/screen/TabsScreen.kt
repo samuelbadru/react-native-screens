@@ -119,7 +119,10 @@ class TabsScreen(
             flags = flags or TabsItemInvalidationFlags.ICON_SIZE
         }
         if (oldValue?.tabBarItemActiveIndicatorWidth != newValue?.tabBarItemActiveIndicatorWidth ||
-            oldValue?.tabBarItemActiveIndicatorHeight != newValue?.tabBarItemActiveIndicatorHeight
+            oldValue?.tabBarItemActiveIndicatorHeight != newValue?.tabBarItemActiveIndicatorHeight ||
+            oldValue?.tabBarItemActiveIndicatorExpandedWidth != newValue?.tabBarItemActiveIndicatorExpandedWidth ||
+            oldValue?.tabBarItemActiveIndicatorExpandedHeight != newValue?.tabBarItemActiveIndicatorExpandedHeight ||
+            oldValue?.tabBarItemActiveIndicatorExpandedMarginHorizontal != newValue?.tabBarItemActiveIndicatorExpandedMarginHorizontal
         ) {
             flags = flags or TabsItemInvalidationFlags.ACTIVE_INDICATOR_SIZE
         }

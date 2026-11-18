@@ -41,6 +41,11 @@ internal class TabsAppearanceDefaults(
     val iconSizePx: Float,
     val activeIndicatorWidthPx: Int,
     val activeIndicatorHeightPx: Int,
+    // The pill of the start icon gravity. The width is in Material's encoding: px, or
+    // NavigationBarView.ACTIVE_INDICATOR_WIDTH_WRAP_CONTENT / ACTIVE_INDICATOR_WIDTH_MATCH_PARENT.
+    val activeIndicatorExpandedWidthPx: Int,
+    val activeIndicatorExpandedHeightPx: Int,
+    val activeIndicatorExpandedMarginHorizontalPx: Int,
     // Start plus end padding between the start icon gravity's pill and its content.
     val activeIndicatorExpandedHorizontalPaddingPx: Int,
     // The text appearances the bar style names for the labels of the top and start icon gravities.
@@ -65,6 +70,8 @@ internal class TabsAppearanceDefaults(
                 context.obtainStyledAttributes(indicatorStyle, INDICATOR_ATTRS).use {
                     it.getDimensionPixelSize(IDX_HEIGHT, 0) to it.getDimensionPixelSize(IDX_WIDTH, 0)
                 }
+            val indicatorMarginHorizontalPx =
+                context.readStyleAttr(indicatorStyle, R.attr.marginHorizontal) { it.getDimensionPixelOffset(0, 0) }
             val onSurfaceVariant = resolveColorAttr(context, R.attr.colorOnSurfaceVariant)
             val badgeStyle = context.readBadgeStyle(barStyle)
             val normal =
@@ -112,6 +119,16 @@ internal class TabsAppearanceDefaults(
                     },
                 activeIndicatorWidthPx = indicatorWidthPx,
                 activeIndicatorHeightPx = indicatorHeightPx,
+                // Defaults as in NavigationBarView's constructor.
+                activeIndicatorExpandedWidthPx = context.readStyleAttr(indicatorStyle, R.attr.expandedWidth) { it.readExpandedWidth() },
+                // NavigationBarView's constructor falls back to the pill's width here, not its height (Material
+                // 1.14.0); mirrored as is.
+                activeIndicatorExpandedHeightPx =
+                    context.readStyleAttr(indicatorStyle, R.attr.expandedHeight) { it.getDimensionPixelSize(0, indicatorWidthPx) },
+                activeIndicatorExpandedMarginHorizontalPx =
+                    context.readStyleAttr(indicatorStyle, R.attr.expandedMarginHorizontal) {
+                        it.getDimensionPixelOffset(0, indicatorMarginHorizontalPx)
+                    },
                 activeIndicatorExpandedHorizontalPaddingPx = context.readExpandedHorizontalPaddingPx(indicatorStyle),
                 inactiveLabel = TextAppearanceDefaults.resolveFromStyle(context, inactiveLabelRes, normal.titleFontColor),
                 activeLabel = TextAppearanceDefaults.resolveFromStyle(context, activeLabelRes, selected.titleFontColor),
@@ -146,6 +163,15 @@ internal class TabsAppearanceDefaults(
             val endPx = readStyleAttr(indicatorStyle, R.attr.expandedActiveIndicatorPaddingEnd) { it.getDimensionPixelOffset(0, defaultPx) }
             return startPx + endPx
         }
+
+        // The attribute is a dimension with two enum values; NavigationBarView reads it as a string first.
+        private fun TypedArray.readExpandedWidth(): Int =
+            when (getString(0)) {
+                null -> NavigationBarView.ACTIVE_INDICATOR_WIDTH_WRAP_CONTENT
+                NavigationBarView.ACTIVE_INDICATOR_WIDTH_MATCH_PARENT.toString() -> NavigationBarView.ACTIVE_INDICATOR_WIDTH_MATCH_PARENT
+                NavigationBarView.ACTIVE_INDICATOR_WIDTH_WRAP_CONTENT.toString() -> NavigationBarView.ACTIVE_INDICATOR_WIDTH_WRAP_CONTENT
+                else -> getDimensionPixelSize(0, NavigationBarView.ACTIVE_INDICATOR_WIDTH_WRAP_CONTENT)
+            }
 
         // The text appearance the bar style names for a label is the one NavigationBarView applies to it. The
         // style's itemTextAppearanceActiveBoldEnabled and labelFontScalingEnabled are not read: the Expressive
