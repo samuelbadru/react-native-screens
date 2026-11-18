@@ -55,14 +55,15 @@ internal class TabsAppearanceCoordinator(
     }
 
     /**
-     * Applies the bar-wide appearance (item layout, icon box, icon-label margins, shared colours and
-     * visibility) and returns the icon box the menu items are sized in. Menu items whose icons and
-     * active indicators depend on a changed layout or icon box are invalidated.
+     * Applies the bar-wide appearance (item layout, icon box, item spacing, icon-label margins, shared
+     * colours and visibility) and returns the icon box the menu items are sized in. Menu items whose
+     * icons and active indicators depend on a changed layout or icon box are invalidated.
      */
     internal fun updateBarAppearance(
         appearance: TabsAppearance?,
         defaults: TabsAppearanceDefaults,
         layout: TabsItemLayout,
+        itemSpacing: TabsItemSpacingOverrides,
         isTabBarHidden: Boolean,
     ): Float {
         styleExpandedIndicatorWidthPx = defaults.activeIndicatorExpandedWidthPx
@@ -78,7 +79,8 @@ internal class TabsAppearanceCoordinator(
             )
         }
         appearanceApplicator.applyIconBox(iconBoxDp)
-        // After the icon box, whose setter writes the same margins.
+        appearanceApplicator.applyItemSpacing(itemSpacing, defaults)
+        // After the icon box and the item spacing, whose setters write the same margins.
         appearanceApplicator.applyIconLabelMargins()
         appearanceApplicator.updateSharedAppearance(appearance, defaults, isTabBarHidden)
         return iconBoxDp
