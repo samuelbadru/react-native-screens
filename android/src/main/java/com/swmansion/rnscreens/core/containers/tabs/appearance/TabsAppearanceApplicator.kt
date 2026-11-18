@@ -8,10 +8,13 @@ import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
 import android.util.TypedValue
 import android.view.MenuItem
+import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import androidx.core.view.children
 import androidx.core.view.isVisible
 import com.google.android.material.R
+import com.google.android.material.badge.BadgeDrawable
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.navigation.NavigationBarItemView
 import com.google.android.material.navigation.NavigationBarView
@@ -39,12 +42,87 @@ internal class TabsAppearanceApplicator(
     // sizes from the style.
     private fun dpToPxRounded(dp: Float): Int = bottomNavigationView.dpToPx(dp).roundToInt()
 
+    @get:SuppressLint("RestrictedApi")
+    private val itemViews: Sequence<NavigationBarItemView>
+        get() = bottomNavigationView.menuViewGroup.children.filterIsInstance<NavigationBarItemView>()
+
     // Material allows only one icon size for all items; iconBoxDp is the largest effective per-tab size.
     internal fun applyIconBox(iconBoxDp: Float) {
         val iconBoxPx = dpToPxRounded(iconBoxDp)
         if (bottomNavigationView.itemIconSize != iconBoxPx) {
             bottomNavigationView.itemIconSize = iconBoxPx
         }
+    }
+
+    /**
+     * @return whether the bar's layout changed. The setters update every item view in place:
+     * NavigationBarMenuView.updateMenuView rebuilds item views only when the menu structure differs
+     * and starts a transition only when the selected item changed.
+     */
+    internal fun applyItemLayout(layout: TabsItemLayout): Boolean {
+        val appliedLayout = TabsItemLayout.current(bottomNavigationView)
+        if (layout == appliedLayout) {
+            return false
+        }
+        bottomNavigationView.itemIconGravity = layout.iconGravity.materialValue
+        bottomNavigationView.itemGravity = layout.itemGravity.materialValue
+        if (layout.iconGravity != appliedLayout.iconGravity) {
+            applyBadgeFixedEdge(layout.iconGravity)
+        }
+        return true
+    }
+
+    // Material passes the fixed edge to a badge only in NavigationBarItemView.setBadge, as it expects
+    // the activity to be recreated on a configuration change. Without this, an existing badge keeps
+    // the edge of the previous icon gravity and lands off the icon. The mapping is the one of
+    // NavigationBarItemView.updateItemIconGravity (Material 1.14.0); the badge re-anchors when the
+    // item lays out.
+    private fun applyBadgeFixedEdge(iconGravity: TabsItemIconGravity) {
+        val fixedEdge =
+            when (iconGravity) {
+                TabsItemIconGravity.TOP -> BadgeDrawable.BADGE_FIXED_EDGE_START
+                TabsItemIconGravity.START -> BadgeDrawable.BADGE_FIXED_EDGE_END
+            }
+        val menu = bottomNavigationView.menu
+        for (index in 0 until menu.size()) {
+            bottomNavigationView.getBadge(menu.getItem(index).itemId)?.setBadgeFixedEdge(fixedEdge)
+        }
+    }
+
+    // The spacing between icon and label in the start icon gravity. Without this, an item built in that
+    // gravity on an RTL bar has it on the other side of the label: NavigationBarItemView
+    // .setExpandedLabelGroupMargins (Material 1.14.0) reads LTR then, see setRelativeMargins.
+    @SuppressLint("RestrictedApi")
+    internal fun applyIconLabelMargins() {
+        // As in setExpandedLabelGroupMargins: no spacing without an icon.
+        val spacingPx = if (bottomNavigationView.itemIconSize > 0) bottomNavigationView.iconLabelHorizontalSpacing else 0
+        for (itemView in itemViews) {
+            itemView.expandedLabelGroup.setRelativeMargins(spacingPx, 0)
+        }
+    }
+
+    // Material writes these margins as left and right, and not again when the direction resolves; a new or
+    // re-added view reads as LTR until then (its first measure, or an ancestor's setLayoutDirection). Relative
+    // margins follow the direction. The resolved pair, the only one Material overwrites, is the params' one.
+    // No-op without params: the expanded label group gets them on the first switch to the start gravity.
+    private fun View.setRelativeMargins(
+        startPx: Int,
+        endPx: Int,
+    ) {
+        val params = layoutParams as? ViewGroup.MarginLayoutParams ?: return
+        val isRtl = params.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val isApplied =
+            params.isMarginRelative &&
+                params.marginStart == startPx &&
+                params.marginEnd == endPx &&
+                params.leftMargin == (if (isRtl) endPx else startPx) &&
+                params.rightMargin == (if (isRtl) startPx else endPx)
+        if (isApplied) {
+            return
+        }
+        params.marginStart = startPx
+        params.marginEnd = endPx
+        layoutParams = params
     }
 
     // Auto-scale preserves the themed default padding around the icon: default indicator minus default icon size.
@@ -101,9 +179,7 @@ internal class TabsAppearanceApplicator(
         if (isAlreadyApplied) {
             return true
         }
-        val itemView =
-            bottomNavigationView.menuViewGroup.children.firstOrNull { it.id == menuItem.itemId } as? NavigationBarItemView
-                ?: return false
+        val itemView = itemViews.firstOrNull { it.id == menuItem.itemId } ?: return false
         // NavigationBarItemView is restricted Material API. Without it, Material only offers one active
         // indicator size for the whole tab bar (BottomNavigationView.itemActiveIndicatorWidth/Height).
         itemView.setActiveIndicatorWidth(widthPx)
@@ -204,8 +280,7 @@ internal class TabsAppearanceApplicator(
         val horizontalInactive = resolveTitleStyle(tabBarAppearance, smallSizeSp, defaults.horizontalInactiveLabel)
         val horizontalActive = resolveTitleStyle(tabBarAppearance, largeSizeSp, defaults.horizontalActiveLabel)
 
-        for (child in bottomNavigationView.menuViewGroup.children) {
-            val itemView = child as? NavigationBarItemView ?: continue
+        for (itemView in itemViews) {
             inactive.applyTo(itemView.findViewById(R.id.navigation_bar_item_small_label_view))
             active.applyTo(itemView.findViewById(R.id.navigation_bar_item_large_label_view))
             // The labels of the start icon gravity have no ids. They exist from construction and are

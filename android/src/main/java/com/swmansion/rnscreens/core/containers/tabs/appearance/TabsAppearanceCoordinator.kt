@@ -42,9 +42,9 @@ internal class TabsAppearanceCoordinator(
     }
 
     /**
-     * Applies the bar-wide appearance (icon box, shared colours and visibility) and returns the icon
-     * box the menu items are sized in. Menu items whose icons and active indicators depend on a
-     * changed icon box are invalidated.
+     * Applies the bar-wide appearance (item layout, icon box, icon-label margins, shared colours and
+     * visibility) and returns the icon box the menu items are sized in. Menu items whose icons and
+     * active indicators depend on a changed layout or icon box are invalidated.
      */
     internal fun updateBarAppearance(
         appearance: TabsAppearance?,
@@ -52,6 +52,10 @@ internal class TabsAppearanceCoordinator(
         layout: TabsItemLayout,
         isTabBarHidden: Boolean,
     ): Float {
+        if (appearanceApplicator.applyItemLayout(layout)) {
+            // Material keeps each item's pill width across a gravity change, and the width differs per gravity.
+            bottomNavigationView.invalidateAllMenuItems(TabsItemInvalidationFlags.ACTIVE_INDICATOR_SIZE)
+        }
         val iconBoxDp = resolveIconBoxDp(defaults, layout)
         if (iconBoxDp != appliedIconBoxDp) {
             appliedIconBoxDp = iconBoxDp
@@ -60,6 +64,8 @@ internal class TabsAppearanceCoordinator(
             )
         }
         appearanceApplicator.applyIconBox(iconBoxDp)
+        // After the icon box, whose setter writes the same margins.
+        appearanceApplicator.applyIconLabelMargins()
         appearanceApplicator.updateSharedAppearance(appearance, defaults, isTabBarHidden)
         return iconBoxDp
     }

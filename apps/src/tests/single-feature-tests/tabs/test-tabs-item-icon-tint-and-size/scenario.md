@@ -57,6 +57,8 @@ Android specific notes:
   tallest one, so the tab bar height does not change when switching tabs.
 - A pill shorter than the bar's icon box is sometimes drawn as tall as the box
   (native Material), so the steps check the height of the tallest pill only.
+- Run the Android steps in portrait. In landscape the icons sit next to their
+  labels and the per-tab active indicator size props have no effect.
 
 ## Steps - iOS
 
