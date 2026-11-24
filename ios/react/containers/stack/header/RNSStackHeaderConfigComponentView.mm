@@ -17,6 +17,7 @@
 
 #import <React/RCTConversions.h>
 #import <React/RCTLog.h>
+#import <React/RCTMountingTransactionObserving.h>
 #import <react/renderer/components/rnscreens/Props.h>
 #import <react/renderer/components/rnscreens/RCTComponentViewHelpers.h>
 #import <react/renderer/components/rnscreens/RNSStackHeaderConfigComponentDescriptor.h>
@@ -34,7 +35,8 @@ static void RNSAssertIsValidHeaderChild(UIView *child)
             RNSStackHeaderItemSpacerComponentView.class);
 }
 
-@interface RNSStackHeaderConfigComponentView () <RCTRNSStackHeaderConfigIOSViewProtocol>
+@interface RNSStackHeaderConfigComponentView () <RCTRNSStackHeaderConfigIOSViewProtocol,
+                                                 RCTMountingTransactionObserving>
 @end
 
 @implementation RNSStackHeaderConfigComponentView {
@@ -42,6 +44,7 @@ static void RNSAssertIsValidHeaderChild(UIView *child)
   RNSStackHeaderConfigShadowStateProxy *_Nonnull _shadowStateProxy;
   RNSStackHeaderConfigEventEmitter *_Nonnull _reactEventEmitter;
   NSMutableArray<id> *_children;
+  BOOL _didUnmountChildInCurrentTransaction;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame
@@ -145,7 +148,20 @@ static void RNSAssertIsValidHeaderChild(UIView *child)
   }
 
   [_children removeObjectAtIndex:index];
+  _didUnmountChildInCurrentTransaction = YES;
   [self.headerCoordinator rebuild];
+}
+
+#pragma mark - RCTMountingTransactionObserving
+
+- (void)mountingTransactionDidMount:(const facebook::react::MountingTransaction &)transaction
+               withSurfaceTelemetry:(const facebook::react::SurfaceTelemetry &)surfaceTelemetry
+{
+  if (_didUnmountChildInCurrentTransaction) {
+    _didUnmountChildInCurrentTransaction = NO;
+    // Called in mounting not unmounting: an item that is only moved is unmounted and mounted again in one transaction.
+    [self.headerCoordinator removeTrackersOfRemovedItems];
+  }
 }
 
 #pragma mark - RNSStackHeaderItemInvalidationDelegate
