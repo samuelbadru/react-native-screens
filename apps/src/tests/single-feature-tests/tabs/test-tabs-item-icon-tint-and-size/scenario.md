@@ -55,8 +55,6 @@ Android specific notes:
   about 74dp, so an auto-scaled pill grows in height, but not in width.
 - Each tab has its own active indicator. The icon box of the whole bar fits the
   tallest one, so the tab bar height does not change when switching tabs.
-- A pill shorter than the bar's icon box is sometimes drawn as tall as the box
-  (native Material), so the steps check the height of the tallest pill only.
 - Run the Android steps in portrait. In landscape the icons sit next to their
   labels and the per-tab active indicator size props have no effect.
 
